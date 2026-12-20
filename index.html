@@ -223,6 +223,16 @@ details.terms ul { margin: 8px 0 0; padding-left: 16px; }
   margin: 0 -20px; padding: 56px 20px 12px; box-shadow: 0 12px 16px -12px var(--shadow);
 }
 .video-box.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+/* 여러 동작 묶음(?m=a,b,c): 영상 위에 동작 고르는 줄 */
+.move-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 10px; }
+.move-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px 0 6px; border-radius: 999px; border: 1.5px solid var(--beige); background: var(--white); color: var(--brown-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.move-tab .n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--cream); color: var(--brown); font-size: 13px; }
+.move-tab[aria-current="true"] { background: var(--brown); border-color: var(--brown); color: var(--white); }
+.move-tab[aria-current="true"] .n { background: var(--white); color: var(--brown); }
+.next-move { display: flex; justify-content: center; margin-top: 20px; }
+.pv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; text-align: left; }
+.pv-list b { display: block; color: var(--brown-ink); margin-bottom: 2px; }
+.pv-list span { white-space: pre-line; }
 .video-box iframe, .video-box video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
 .no-video { position: absolute; inset: 0; display: grid; place-items: center; color: var(--cream); font-size: 15px; text-align: center; padding: 20px; }
 .cards-wrap { position: relative; margin-top: 24px; }
@@ -429,9 +439,9 @@ details.terms ul { margin: 8px 0 0; padding-left: 16px; }
 <!-- 4. 영상 -->
 <main id="s-video" class="screen video-screen" hidden>
   <div class="wrap">
-    <p class="lede rise" style="--i:0">오늘의 동작</p>
+    <p class="lede rise" style="--i:0" id="v-lede">오늘의 동작</p>
     <h2 class="rise" style="--i:1" id="v-name"></h2>
-    <div class="video-stick"><div class="video-box rise" style="--i:2" id="video-box"></div></div>
+    <div class="video-stick"><nav class="move-tabs" id="move-tabs" aria-label="동작 고르기" hidden></nav><div class="video-box rise" style="--i:2" id="video-box"></div></div>
     <div class="cards-wrap" id="cards-wrap">
       <ul class="cards" id="cards"></ul>
       <div class="beam" id="beam" aria-hidden="true"></div>
@@ -447,6 +457,7 @@ details.terms ul { margin: 8px 0 0; padding-left: 16px; }
         </section>
       </div>
     </div>
+    <div class="next-move" id="next-move" hidden><button class="btn sun" id="next-btn" type="button"></button></div>
     <div class="more" id="more" hidden>
       <a class="btn shine" id="more-link" href="#" target="_blank" rel="noopener">영상 더 보러 가기!</a>
     </div>
@@ -479,9 +490,13 @@ const DEMO = {
 const $ = (s) => document.querySelector(s);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const params = new URLSearchParams(location.search);
-const moveId = (params.get("m") || "").replace(/[^a-zA-Z0-9_-]/g, "");
+// ?m=recall 이면 동작 하나, ?m=recall,body-block,walk-together 처럼 쉼표로 이으면 여러 동작을 한 페이지에서 봐요
+let moveIds = [...new Set((params.get("m") || "").split(",").map((s) => s.replace(/[^a-zA-Z0-9_-]/g, "")).filter(Boolean))].slice(0, 8);
+const moveId = moveIds[0] || "";
 const demoMode = !API_URL || params.get("demo") === "1"; // ?demo=1 이면 예시로 미리보기
-let move = null;
+let move = null, moves = [], moveIdx = 0;
+const multi = () => moves.length > 1;
+const shortName = (n) => { const i = String(n).lastIndexOf(" ("); return i > 0 ? n.slice(0, i) : n; };
 
 /* ---------- floating paws ---------- */
 const PAW = '<svg viewBox="0 0 64 64" fill="currentColor"><ellipse cx="32" cy="42" rx="14" ry="12"/><ellipse cx="14" cy="26" rx="6" ry="8"/><ellipse cx="25" cy="16" rx="6" ry="8"/><ellipse cx="39" cy="16" rx="6" ry="8"/><ellipse cx="50" cy="26" rx="6" ry="8"/></svg>';
@@ -522,9 +537,10 @@ async function loadName() {
   if (demoMode) return;
   if (!moveId) { $("#gate-name").textContent = "링크를 다시 확인해 주세요"; gateBlocked = true; resetGate(); return; }
   try {
-    const r = await fetch(`${API_URL}?m=${encodeURIComponent(moveId)}`);
-    const j = await r.json();
-    if (!j.ok) { $("#gate-name").textContent = "지금은 열 수 없는 동작이에요"; gateBlocked = true; resetGate(); }
+    const oks = await Promise.all(moveIds.map((id) => fetch(`${API_URL}?m=${encodeURIComponent(id)}`).then((r) => r.json()).then((j) => !!j.ok)));
+    moveIds = moveIds.filter((id, i) => oks[i]); // 열 수 없는 동작은 빼고 나머지만 보여 줘요
+    if (!moveIds.length) { $("#gate-name").textContent = "지금은 열 수 없는 동작이에요"; gateBlocked = true; resetGate(); }
+    else if (moveIds.length > 1) $("#gate-name").textContent = `오늘의 동작 ${moveIds.length}가지!`;
   } catch (e) { /* 이름을 못 불러와도 이메일 입력은 할 수 있게 둔다 */ }
 }
 
@@ -551,17 +567,21 @@ async function openMove(email, news, btn, err) {
   err.textContent = "";
   btn.disabled = true; btn.textContent = "여는 중…";
   try {
-    if (demoMode) { await new Promise((r) => setTimeout(r, 500)); move = DEMO; }
+    if (demoMode) { await new Promise((r) => setTimeout(r, 500)); moves = [DEMO]; }
     else {
-      const r = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ m: moveId, email, consent: true, news })
-      });
-      const j = await r.json();
-      if (!j.ok) throw new Error(j.error || "fail");
-      move = j.move;
+      const got = await Promise.all(moveIds.map(async (id) => {
+        const r = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ m: id, email, consent: true, news })
+        });
+        const j = await r.json();
+        return j.ok ? j.move : null;
+      }));
+      moves = got.filter(Boolean);
+      if (!moves.length) throw new Error("fail");
     }
+    moveIdx = 0; move = moves[0];
     saveEmail(email, news);
     startPreview();
   } catch (e) {
@@ -597,8 +617,20 @@ function startPreview() {
   $("#pv-reveal").classList.remove("open");
   $("#pv-btn").setAttribute("aria-expanded", "false");
   $("#go-video").tabIndex = -1;
-  $("#pv-name").textContent = move.name;
-  $("#pv-text").textContent = move.preview || "";
+  if (multi()) {
+    // 여러 동작이면: 이름 대신 "동작 4가지", 미리보기에는 동작마다 이름 + 한 줄 설명
+    $("#pv-name").textContent = `동작 ${moves.length}가지를 함께 해요`;
+    const ul = document.createElement("ol"); ul.className = "pv-list";
+    moves.forEach((m, i) => {
+      const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span");
+      b.textContent = `${i + 1}. ${m.name}`; s.textContent = m.preview || "";
+      li.append(b, s); ul.appendChild(li);
+    });
+    $("#pv-text").replaceChildren(ul);
+  } else {
+    $("#pv-name").textContent = move.name;
+    $("#pv-text").textContent = move.preview || "";
+  }
   show("s-preview");
 }
 $("#pv-btn").addEventListener("click", () => {
@@ -680,7 +712,32 @@ function videoEmbed(url) {
   return null;
 }
 
+function renderTabs() {
+  const nav = $("#move-tabs"), nx = $("#next-move");
+  nav.hidden = !multi(); nx.hidden = true;
+  $("#v-lede").textContent = multi() ? `오늘의 동작 ${moveIdx + 1} / ${moves.length}` : "오늘의 동작";
+  if (!multi()) return;
+  nav.textContent = "";
+  moves.forEach((m, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "move-tab";
+    b.innerHTML = `<span class="n">${i + 1}</span><span></span>`;
+    b.lastChild.textContent = shortName(m.name);
+    if (i === moveIdx) b.setAttribute("aria-current", "true");
+    b.addEventListener("click", () => goMove(i));
+    nav.appendChild(b);
+  });
+  if (moveIdx < moves.length - 1) { $("#next-btn").textContent = `다음 동작: ${shortName(moves[moveIdx + 1].name)} →`; }
+}
+function goMove(i) {
+  if (i === moveIdx) return;
+  closeCard(); moveIdx = i; move = moves[i];
+  enterVideo(false);
+}
+$("#next-btn").addEventListener("click", () => goMove(moveIdx + 1));
+
 function enterVideo(push = true) {
+  renderTabs();
   $("#v-name").textContent = move.name;
   const box = $("#video-box");
   box.innerHTML = "";
@@ -761,6 +818,7 @@ function buildCards() {
 }
 
 function showMore() {
+  if (multi() && moveIdx < moves.length - 1) $("#next-move").hidden = false;
   if (move.course) { $("#more-link").href = move.course; $("#more").hidden = false; }
   else if (demoMode) { $("#more").hidden = false; } // 미리보기용: 코스 주소가 정해지면 시트에 넣어요
 }
