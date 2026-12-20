@@ -421,7 +421,7 @@ details.terms ul { margin: 8px 0 0; padding-left: 16px; }
       <div><div class="reveal-body"><p id="pv-text"></p></div></div>
     </div>
     <div class="next-wrap center">
-      <button class="btn sun wide" id="go-video" type="button" tabindex="-1">이제 영상으로 보기!</button>
+      <button class="btn sun wide" id="go-video" type="button" tabindex="-1">이제 전문가의 실습 영상 보러가기!</button>
       <p class="err" id="pv-err" role="alert"></p>
     </div>
   </div>
@@ -596,7 +596,7 @@ function loadSaved() {
 function saveEmail(email, news) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ email, news: !!news })); } catch (e) {}
 }
-const BTN_LABEL = { "gate-btn": "영상 보러 가기!", "go-video": "이제 영상으로 보기!" };
+const BTN_LABEL = { "gate-btn": "영상 보러 가기!", "go-video": "이제 전문가의 실습 영상 보러가기!" };
 function resetGate() {
   Object.entries(BTN_LABEL).forEach(([id, label]) => { const b = document.getElementById(id); b.textContent = label; b.disabled = false; });
   $("#gate-err").textContent = ""; $("#pv-err").textContent = "";
